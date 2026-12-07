@@ -1,0 +1,2441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chimney Check — Santa's visit, weighed</title>
+<meta name="description" content="An estimate of the CO₂e of Santa's visit to your chimney — before and after the improvements from our Christmas story.">
+<meta name="theme-color" content="#F6F1E4">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    /* palette */
+    --bg:#F6F1E4;
+    --paper:#FFFDF8;
+    --paper-sunk:#F1EBDC;
+    --green:#1F6B43;
+    --green-deep:#14472C;
+    --red:#B5342A;
+    --red-deep:#8C241C;
+    --ink:#16301F;
+    --muted:#55655A;
+    --faint:#84938A;
+    --rule:#DFD8C6;
+    --rule-soft:#EAE4D5;
+    --rule-strong:#CCC3AC;
+
+    /* geometry — restrained */
+    --r:4px;
+    --r-sm:3px;
+    --gutter:20px;
+
+    /* type */
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --serif: Georgia, "Iowan Old Style", "Times New Roman", Times, serif;
+  }
+
+  *,*::before,*::after{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  html,body{ margin:0; padding:0; }
+  html{ -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.6;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    font-kerning:normal;
+  }
+  body.modal-open{ overflow:hidden; }
+
+  h1,h2,h3{ font-family:var(--serif); font-weight:600; letter-spacing:-.008em; line-height:1.25; margin:0; }
+
+  .shell{ width:100%; max-width:640px; margin:0 auto; padding:0 var(--gutter) 56px; }
+
+  /* ---------------- header ---------------- */
+  .site-head{
+    border-bottom:1px solid var(--rule);
+    background:var(--bg);
+    position:sticky; top:0; z-index:30;
+  }
+  .site-head-inner{
+    max-width:640px; margin:0 auto; padding:15px var(--gutter);
+    display:flex; align-items:center; gap:11px;
+  }
+  .brand-mark{ width:22px; height:22px; flex:0 0 auto; display:block; }
+  .brand-name{
+    font-family:var(--serif); font-size:15.5px; font-weight:600;
+    letter-spacing:.01em; line-height:1;
+  }
+  .brand-rule{ flex:1 1 auto; height:1px; background:var(--rule); }
+  .brand-meta{
+    font-size:10.5px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--faint); font-weight:600; white-space:nowrap;
+  }
+
+  /* ---------------- intro ---------------- */
+  .hero{ padding:48px 0 34px; border-bottom:1px solid var(--rule); }
+  .hero h1{ font-size:30px; letter-spacing:-.02em; }
+  .hero p{ margin:14px 0 0; font-size:15.5px; color:var(--muted); max-width:46ch; line-height:1.6; }
+
+  /* ---------------- sections ---------------- */
+  .block{ padding:30px 0; border-bottom:1px solid var(--rule); }
+  .block:last-of-type{ border-bottom:0; }
+
+  .block-head{ display:flex; align-items:flex-start; gap:14px; margin-bottom:18px; }
+  .step-label{
+    flex:0 0 auto; font-size:10.5px; font-weight:700; letter-spacing:.12em;
+    color:var(--faint); padding-top:5px; font-variant-numeric:tabular-nums;
+  }
+  .block-title{ font-size:19px; }
+  .block-sub{ margin:5px 0 0; font-size:13px; color:var(--muted); line-height:1.55; }
+
+  /* ---------------- field ---------------- */
+  .field-label{
+    display:block; font-size:10.5px; font-weight:700; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--muted); margin:0 0 8px;
+  }
+  .field-row{ display:flex; gap:8px; align-items:stretch; }
+  .input-wrap{ position:relative; flex:1 1 auto; min-width:0; }
+  input[type="text"]{
+    width:100%; min-height:50px; padding:0 14px;
+    border:1px solid var(--rule-strong); border-radius:var(--r-sm);
+    background:var(--paper); color:var(--ink);
+    font-family:var(--sans); font-size:16px; line-height:1.2;
+    -webkit-appearance:none; appearance:none;
+    transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  input[type="text"]::placeholder{ color:var(--faint); }
+  input[type="text"]:focus{
+    outline:none; border-color:var(--green);
+    box-shadow:0 0 0 2px rgba(31,107,67,.15);
+  }
+  .btn-find{
+    flex:0 0 auto; min-width:82px; min-height:50px; padding:0 18px;
+    border:1px solid var(--green-deep); border-radius:var(--r-sm);
+    background:var(--green); color:#FCFAF4;
+    font-family:var(--sans); font-size:14.5px; font-weight:600;
+    cursor:pointer; -webkit-tap-highlight-color:transparent;
+    transition:background-color .15s ease;
+  }
+  .btn-find:hover{ background:var(--green-deep); }
+  .btn-find:disabled{ opacity:.55; cursor:progress; }
+  .btn-find:focus-visible{ outline:2px solid var(--green); outline-offset:2px; }
+  .field-note{ margin:8px 0 0; font-size:11.5px; color:var(--faint); line-height:1.55; }
+
+  /* compact location editor on the result screen */
+  .quickloc{ padding:16px 0 20px; border-bottom:1px solid var(--rule); }
+  .quickloc .field-label{ margin-bottom:7px; }
+  .quickloc .field-note{ margin-top:6px; }
+  .btn-find-sm{ min-width:70px; min-height:44px; font-size:13.5px; padding:0 14px; }
+  .quickloc input[type="text"]{ min-height:44px; font-size:15px; }
+  .quickloc-status{
+    margin:8px 0 0; font-size:12px; line-height:1.5; color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .quickloc-status:empty{ display:none; }
+  .quickloc-status.warn{ color:var(--red-deep); }
+  .quickloc-status.ok{ color:var(--green-deep); }
+
+  .results{
+    list-style:none; margin:10px 0 0; padding:0;
+    border:1px solid var(--rule-strong); border-radius:var(--r-sm);
+    overflow:hidden; background:var(--paper);
+  }
+  .results li + li{ border-top:1px solid var(--rule-soft); }
+  /* options are <li role="option"> — not buttons — because a combobox listbox
+     owns focus itself and tracks the highlight with aria-activedescendant */
+  .results li[role="option"]{
+    display:block; padding:11px 13px; cursor:pointer; position:relative;
+    font-size:13.5px; line-height:1.45; color:var(--ink);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .results li[role="option"]:hover{ background:var(--paper-sunk); }
+  .results li[role="option"][aria-selected="true"]{
+    background:rgba(31,107,67,.085);
+    box-shadow:inset 3px 0 0 var(--green);
+  }
+  .results .r-main{ display:block; font-weight:600; }
+  .results .r-sub{ display:block; font-size:12px; color:var(--muted); margin-top:2px; }
+  .results .r-info{
+    padding:11px 13px; font-size:12.5px; color:var(--muted); font-style:italic;
+  }
+  .results[hidden]{ display:none; }
+
+  /* ---------------- share opt-in ---------------- */
+  .optin{
+    display:flex; align-items:flex-start; gap:11px; cursor:pointer;
+    margin:0 0 16px; padding:13px 14px;
+    border:1px solid var(--rule-strong); border-radius:var(--r-sm);
+    background:var(--paper);
+  }
+  .optin:focus-within{ outline:2px solid var(--green); outline-offset:2px; }
+  .optin input[type="checkbox"]{
+    appearance:none; -webkit-appearance:none;
+    flex:0 0 auto; width:20px; height:20px; margin:1px 0 0;
+    border:1px solid var(--rule-strong); border-radius:2px;
+    background:var(--paper); cursor:pointer; position:relative;
+    transition:background-color .12s ease, border-color .12s ease;
+  }
+  .optin input[type="checkbox"]:checked{
+    background:var(--green); border-color:var(--green-deep);
+  }
+  /* tick, drawn with two borders so no icon font is needed */
+  .optin input[type="checkbox"]:checked::after{
+    content:""; position:absolute; left:6px; top:2px;
+    width:5px; height:10px;
+    border:solid #FCFAF4; border-width:0 2px 2px 0;
+    transform:rotate(45deg);
+  }
+  .optin input[type="checkbox"]:focus-visible{ outline:2px solid var(--green); outline-offset:2px; }
+  .optin-copy{ display:block; min-width:0; }
+  .optin-t{ display:block; font-size:13px; font-weight:600; color:var(--ink); line-height:1.35; }
+  .optin-s{ display:block; font-size:11.5px; color:var(--muted); line-height:1.45; margin-top:2px; }
+
+  /* ---------------- divider ---------------- */
+  .or-divider{
+    display:flex; align-items:center; gap:12px;
+    margin:20px 0 14px; color:var(--faint);
+    font-size:10px; letter-spacing:.16em; text-transform:uppercase; font-weight:700;
+  }
+  .or-divider::before,.or-divider::after{ content:""; flex:1 1 auto; height:1px; background:var(--rule); }
+
+  /* ---------------- map ---------------- */
+  .map-shell{
+    position:relative; width:100%; aspect-ratio:360/224;
+    border-radius:var(--r-sm); overflow:hidden;
+    border:1px solid var(--rule-strong); background:#E7E0CB;
+    touch-action:manipulation;
+  }
+  #leafletMap{ position:absolute; inset:0; z-index:1; }
+  #fallbackMap{ position:absolute; inset:0; width:100%; height:100%; display:block; cursor:crosshair; }
+  .map-credit{
+    position:absolute; right:0; bottom:0; z-index:2;
+    font-size:9.5px; color:#5F6E64;
+    background:rgba(255,253,248,.88); padding:2px 6px;
+    pointer-events:none;
+  }
+  .leaflet-container{ font-family:var(--sans); background:#E7E0CB; }
+  .leaflet-control-attribution{ font-size:9.5px !important; }
+  .leaflet-control-zoom a{ color:var(--ink) !important; }
+
+  .map-actions{ margin-top:12px; display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; }
+
+  .btn-text{
+    background:none; border:0; padding:8px 0;
+    font-family:var(--sans); font-size:13px; font-weight:600;
+    color:var(--green); text-decoration:underline; text-underline-offset:3px;
+    text-decoration-thickness:1px;
+    cursor:pointer; -webkit-tap-highlight-color:transparent;
+  }
+  .btn-text:hover{ color:var(--green-deep); }
+  .btn-text:focus-visible{ outline:2px solid var(--green); outline-offset:2px; border-radius:2px; }
+
+  .loc-status{
+    margin:14px 0 0; font-size:12.5px; line-height:1.55; color:var(--muted);
+    padding:10px 12px; background:var(--paper-sunk);
+    border-radius:var(--r-sm); border-left:2px solid var(--rule-strong);
+  }
+  .loc-status:empty{ display:none; }
+  .loc-status.warn{ color:var(--red-deep); background:rgba(181,52,42,.055); border-left-color:var(--red); }
+  .loc-status.ok{ border-left-color:var(--green); }
+  .loc-coords{ font-variant-numeric:tabular-nums; font-weight:600; color:var(--ink); }
+  .loc-dist{ font-variant-numeric:tabular-nums; }
+
+  /* ---------------- buttons ---------------- */
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:9px;
+    width:100%; min-height:52px; padding:0 20px;
+    border-radius:var(--r-sm);
+    font-family:var(--sans); font-size:15px; font-weight:600; letter-spacing:.005em;
+    cursor:pointer; -webkit-tap-highlight-color:transparent;
+    transition:background-color .15s ease, border-color .15s ease;
+  }
+  .btn:focus-visible{ outline:2px solid var(--green); outline-offset:2px; }
+  .btn svg{ width:17px; height:17px; flex:0 0 auto; }
+
+  .btn-primary{
+    background:var(--red); color:#FFF8F4;
+    border:1px solid var(--red-deep);
+  }
+  .btn-primary:hover{ background:var(--red-deep); }
+  .btn-ghost{
+    background:transparent; color:var(--ink);
+    border:1px solid var(--rule-strong);
+  }
+  .btn-ghost:hover{ background:var(--paper-sunk); border-color:var(--faint); }
+  .btn-lg{ min-height:56px; font-size:15.5px; }
+
+  /* ---------------- stepper ---------------- */
+  .stepper{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    background:var(--paper); border:1px solid var(--rule-strong);
+    border-radius:var(--r-sm); padding:6px;
+  }
+  .step-btn{
+    width:50px; height:50px; flex:0 0 auto;
+    border-radius:2px; border:1px solid var(--rule-strong);
+    background:var(--paper); color:var(--ink);
+    font-family:var(--sans); font-size:24px; font-weight:400; line-height:1;
+    cursor:pointer; -webkit-tap-highlight-color:transparent;
+    display:grid; place-items:center; padding-bottom:3px;
+    transition:background-color .12s ease, border-color .12s ease;
+  }
+  .step-btn:hover:not(:disabled){ background:var(--paper-sunk); border-color:var(--faint); }
+  .step-btn:disabled{ opacity:.28; cursor:default; }
+  .step-btn:focus-visible{ outline:2px solid var(--green); outline-offset:2px; }
+  .step-value{ text-align:center; flex:1 1 auto; min-width:0; }
+  .step-value .num{
+    display:block; font-family:var(--serif); font-size:32px; font-weight:600;
+    line-height:1.1; font-variant-numeric:tabular-nums;
+  }
+  .step-value .unit{
+    display:block; font-size:10.5px; letter-spacing:.13em; text-transform:uppercase;
+    color:var(--faint); margin-top:4px; font-weight:600;
+  }
+
+  /* ---------------- scale (coal left → angelic right) ---------------- */
+  .scale-ends{
+    display:flex; justify-content:space-between; gap:8px; align-items:baseline;
+    font-size:10.5px; letter-spacing:.11em; text-transform:uppercase;
+    font-weight:700; color:var(--muted); margin:0 0 2px;
+  }
+  .scale-ends .left{ color:var(--red-deep); }
+  .scale-ends .right{ color:var(--green-deep); }
+  input[type="range"]{
+    -webkit-appearance:none; appearance:none;
+    width:100%; height:38px; background:transparent; margin:0; cursor:pointer; display:block;
+    /* Right-to-left lays the track out with the minimum on the right, so the
+       thumb at naughtiness 10 sits on the LEFT (coal) and 0 on the RIGHT
+       (angelic) — matching the labels above, with the slider's value being the
+       naughtiness itself rather than its mirror image. The gradient below is
+       painted in screen space, so it still runs red on the left. */
+    direction:rtl;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{
+    height:6px; border-radius:1px;
+    background:linear-gradient(90deg,
+      var(--red) 0%, #A9573F 28%, #8C7A44 50%, #4E7F55 72%, var(--green) 100%);
+  }
+  input[type="range"]::-moz-range-track{
+    height:6px; border-radius:1px;
+    background:linear-gradient(90deg,
+      var(--red) 0%, #A9573F 28%, #8C7A44 50%, #4E7F55 72%, var(--green) 100%);
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:22px; height:22px; margin-top:-8px; border-radius:50%;
+    background:var(--paper); border:2px solid var(--ink);
+    box-shadow:0 1px 3px rgba(22,48,31,.22);
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:20px; height:20px; border-radius:50%;
+    background:var(--paper); border:2px solid var(--ink);
+    box-shadow:0 1px 3px rgba(22,48,31,.22);
+  }
+  input[type="range"]:focus-visible{ outline:2px solid var(--green); outline-offset:4px; border-radius:2px; }
+
+  .readout{
+    display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+    margin:8px 0 0; padding-top:10px; border-top:1px solid var(--rule-soft);
+  }
+  .readout .word{ font-size:14px; color:var(--ink); font-weight:600; }
+  .readout .fig{
+    font-size:12px; color:var(--faint); font-variant-numeric:tabular-nums;
+    letter-spacing:.06em;
+  }
+
+  /* ---------------- segmented control ---------------- */
+  .segmented{
+    display:grid; grid-template-columns:repeat(3,1fr);
+    border:1px solid var(--rule-strong); border-radius:var(--r-sm);
+    overflow:hidden; background:var(--paper); margin:0;
+  }
+  .seg{
+    padding:12px 6px; border:0; border-right:1px solid var(--rule-soft);
+    background:var(--paper); color:var(--muted);
+    font-family:var(--sans); font-size:12.5px; font-weight:600;
+    cursor:pointer; -webkit-tap-highlight-color:transparent;
+    transition:background-color .15s ease, color .15s ease;
+    min-height:46px;
+  }
+  .seg:last-child{ border-right:0; }
+  .seg:hover{ background:var(--paper-sunk); }
+  .seg[aria-checked="true"]{ background:var(--green); color:#FCFAF4; }
+  .seg:focus-visible{ outline:2px solid var(--green); outline-offset:-3px; }
+
+  /* ---------------- verdict ---------------- */
+  .verdict{
+    display:flex; align-items:flex-start; gap:12px;
+    margin:24px 0 0; padding:14px 15px;
+    background:var(--paper); border:1px solid var(--rule-strong);
+    border-left:3px solid var(--green); border-radius:var(--r-sm);
+  }
+  .verdict.is-warn{ border-left-color:var(--red); }
+  .v-mark{ width:22px; height:22px; flex:0 0 auto; margin-top:1px; color:var(--green); }
+  .verdict.is-warn .v-mark{ color:var(--red); }
+  .v-title{
+    font-family:var(--serif); font-size:16.5px; font-weight:600;
+    margin:0; line-height:1.25;
+  }
+  .v-note{ margin:3px 0 0; font-size:12px; color:var(--muted); line-height:1.5; }
+
+  /* ---------------- panels (manifest / equivalents / roster) ---------------- */
+  .panel{ padding:26px 0; border-bottom:1px solid var(--rule); }
+  .panel:last-of-type{ border-bottom:0; padding-bottom:0; }
+  .panel .eyebrow{
+    font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--faint); font-weight:700; margin:0 0 14px;
+  }
+  .rows{ margin:0; padding:0; }
+  .row{
+    display:flex; align-items:baseline; justify-content:space-between; gap:16px;
+    padding:9px 0; border-bottom:1px solid var(--rule-soft); font-size:13.5px;
+  }
+  .row:last-child{ border-bottom:0; }
+  .row dt{ margin:0; color:var(--muted); flex:1 1 auto; }
+  .row dd{
+    margin:0; font-weight:650; font-variant-numeric:tabular-nums;
+    text-align:right; white-space:nowrap;
+  }
+
+  .equiv{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .equiv-card{
+    background:var(--paper); border:1px solid var(--rule);
+    border-radius:var(--r-sm); padding:12px 8px; text-align:center;
+  }
+  .equiv-card .n{
+    display:block; font-family:var(--serif); font-size:20px; font-weight:600;
+    font-variant-numeric:tabular-nums; line-height:1.2;
+  }
+  .equiv-card .u{
+    display:block; font-size:10px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--muted); margin-top:4px; line-height:1.35;
+  }
+  .equiv-note{ margin:12px 0 0; font-size:11.5px; color:var(--faint); line-height:1.55; }
+
+  .roster{
+    margin:0; padding:0; list-style:none;
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(158px,1fr));
+    gap:0 20px;
+  }
+  .roster li{
+    display:flex; align-items:baseline; gap:7px;
+    padding:7px 0; border-bottom:1px solid var(--rule-soft);
+    font-size:12.5px; line-height:1.45;
+  }
+  .roster .rn{ font-weight:650; flex:0 0 auto; }
+  .roster .rl{ color:var(--muted); }
+
+  /* ---------------- privacy ---------------- */
+  .privacy{
+    display:flex; gap:11px; align-items:flex-start;
+    margin:0; padding:22px 0 0; font-size:11.5px; line-height:1.65; color:var(--faint);
+  }
+  .privacy svg{ width:14px; height:14px; flex:0 0 auto; margin-top:3px; }
+  .privacy p{ margin:0; }
+  .privacy strong{ color:var(--muted); font-weight:650; }
+
+  /* ---------------- result ---------------- */
+  .result-head{ padding:44px 0 26px; border-bottom:1px solid var(--rule); }
+  .result-head h1{ font-size:27px; }
+  .result-head p{ margin:12px 0 0; font-size:14px; color:var(--muted); }
+
+  .loc-bar{
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    padding:14px 0; border-bottom:1px solid var(--rule);
+  }
+  .loc-bar .loc-text{ min-width:0; }
+  .loc-bar .eyebrow{
+    font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--faint); font-weight:700; margin:0 0 3px;
+  }
+  .loc-bar .loc-name{
+    margin:0; font-size:14.5px; font-weight:600;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .loc-bar .btn-text{ flex:0 0 auto; padding:6px 0; }
+
+  .globe-card{ padding:18px 0 0; border-bottom:1px solid var(--rule); }
+  .globe-card .eyebrow{
+    font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--faint); font-weight:700; margin:0 0 10px;
+  }
+  #globeCanvas{ display:block; width:100%; height:auto; }
+  .globe-cap{
+    margin:6px 0 16px; text-align:center; font-size:12px; color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .globe-cap b{ color:var(--ink); font-weight:650; }
+
+  .meta{ margin:0 0 18px; padding:0; }
+  .meta-row{
+    display:flex; align-items:baseline; justify-content:space-between; gap:16px;
+    font-size:12.5px; padding:7px 0; border-top:1px solid var(--rule-soft);
+  }
+  .meta-row:last-child{ border-bottom:1px solid var(--rule-soft); }
+  .meta-row dt{ color:var(--muted); margin:0; flex:0 0 auto; }
+  .meta-row dd{ margin:0; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; color:var(--ink); }
+
+  .bars{ padding:26px 0; border-bottom:1px solid var(--rule); }
+  .bars .eyebrow{
+    font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--faint); font-weight:700; margin:0 0 18px;
+  }
+  .bar-row + .bar-row{ margin-top:16px; }
+  .bar-head{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:7px; }
+  .bar-label{
+    font-size:10.5px; font-weight:700; letter-spacing:.13em; text-transform:uppercase;
+    color:var(--muted);
+    display:inline-flex; align-items:center; gap:7px;
+  }
+  .bar-dot{ width:7px; height:7px; border-radius:1px; flex:0 0 auto; }
+  .bar-dot.before{ background:var(--red); }
+  .bar-dot.after{ background:var(--green); }
+  .bar-value{ font-size:14.5px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .bar-track{
+    position:relative; height:14px; border-radius:1px;
+    background:var(--rule-soft); overflow:hidden;
+  }
+  .bar-fill{ height:100%; width:0; border-radius:1px; transition:width 850ms cubic-bezier(.25,.9,.3,1); }
+  .bar-fill.before{ background:var(--red); }
+  .bar-fill.after{ background:var(--green); }
+
+  .punchline{
+    font-family:var(--serif); font-size:16.5px; line-height:1.6; font-style:italic;
+    text-align:center; color:var(--ink); margin:26px 0; padding:0 8px;
+    text-wrap:balance;
+  }
+  .actions{ display:grid; gap:9px; }
+
+  footer.site-foot{
+    padding:30px 0 0; border-top:1px solid var(--rule);
+    text-align:center; font-size:11px; color:var(--faint); line-height:1.6;
+    letter-spacing:.01em;
+  }
+
+  /* ---------------- modal ---------------- */
+  .modal{ position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:14px; }
+  .modal-backdrop{ position:absolute; inset:0; background:rgba(22,48,31,.55); }
+  .modal-panel{
+    position:relative; width:100%; max-width:418px; max-height:92vh; overflow:auto;
+    background:var(--bg); border-radius:var(--r); padding:20px;
+    border:1px solid var(--rule-strong);
+  }
+  .modal-panel h2{ font-size:18px; }
+  .modal-panel .sub{ margin:5px 0 14px; font-size:12px; color:var(--muted); }
+  #sharePreview{
+    display:block; width:100%; height:auto; max-height:48vh; object-fit:contain;
+    border-radius:2px; border:1px solid var(--rule-strong); background:var(--bg);
+  }
+  .modal-actions{ display:grid; gap:8px; margin-top:16px; }
+  #saveBtn{ text-decoration:none; }
+
+  /* ---------------- motion (restrained) ---------------- */
+  .screen{ animation:fade .28s ease both; }
+  @keyframes fade{ from{ opacity:0; } to{ opacity:1; } }
+  @media (prefers-reduced-motion: reduce){
+    html{ scroll-behavior:auto; }
+    .screen{ animation:none; }
+    .bar-fill{ transition:none; }
+  }
+
+  @media (min-width:600px){
+    :root{ --gutter:24px; }
+    .hero{ padding:60px 0 40px; }
+    .hero h1{ font-size:36px; }
+    .hero p{ font-size:16px; }
+    .block{ padding:36px 0; }
+    .block-title{ font-size:20px; }
+    .result-head{ padding:52px 0 30px; }
+    .result-head h1{ font-size:31px; }
+    .punchline{ font-size:18px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-head">
+  <div class="site-head-inner">
+    <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <rect x="27" y="15" width="8" height="16" fill="#1F6B43"/>
+      <path d="M8 33 L24 21 L40 33 V40 H8 Z" fill="#B5342A"/>
+    </svg>
+    <span class="brand-name">Chimney Check</span>
+    <span class="brand-rule" aria-hidden="true"></span>
+    <span class="brand-meta">For fun</span>
+  </div>
+</header>
+
+<div class="shell">
+
+  <!-- ==================== INPUT ==================== -->
+  <main>
+  <section class="screen" id="screenInput" aria-labelledby="heroTitle">
+    <div class="hero">
+      <h1 id="heroTitle">Santa's carbon load, weighed at your chimney</h1>
+      <p>Give us your roof, your family and an honest reading of the naughty list. We'll do the sums while the cocoa warms.</p>
+    </div>
+
+    <!-- 01 · location -->
+    <section class="block" id="mapCard" aria-labelledby="locTitle">
+      <div class="block-head">
+        <span class="step-label" aria-hidden="true">01</span>
+        <div>
+          <h2 class="block-title" id="locTitle">Chimney location</h2>
+          <p class="block-sub">Search an address, use your phone, or tap the map.</p>
+        </div>
+      </div>
+
+      <label class="field-label" for="addrInput">Search an address</label>
+      <div class="field-row">
+        <div class="input-wrap">
+          <input type="text" id="addrInput" name="address" inputmode="search" autocomplete="off"
+                 placeholder="Start typing a street, town or postcode"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false"
+                 aria-controls="addrResults" aria-describedby="addrNote">
+        </div>
+        <button type="button" class="btn-find" id="addrBtn">Find</button>
+      </div>
+      <ul class="results" id="addrResults" role="listbox" aria-label="Address suggestions" hidden></ul>
+      <p class="field-note" id="addrNote">Suggestions appear as you type — each keystroke is sent to OpenStreetMap via Photon to look up coordinates. Nothing else is kept.</p>
+
+      <div class="or-divider"><span>or</span></div>
+
+      <div class="map-shell" id="mapShell">
+        <div id="leafletMap"></div>
+        <svg id="fallbackMap" viewBox="0 0 360 224" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Simple world map — tap to place your chimney"></svg>
+        <div class="map-credit" id="mapCredit" hidden>© OpenStreetMap contributors</div>
+      </div>
+
+      <div class="map-actions">
+        <button type="button" class="btn-text" id="geoBtn">Find me with my phone</button>
+        <button type="button" class="btn-text" id="simpleMapBtn">Map not loading? Use the simple one</button>
+      </div>
+
+      <p class="loc-status" id="locStatus" aria-live="polite">No chimney picked yet.</p>
+    </section>
+
+    <!-- 02 · children -->
+    <section class="block" aria-labelledby="kidsTitle">
+      <div class="block-head">
+        <span class="step-label" aria-hidden="true">02</span>
+        <div>
+          <h2 class="block-title" id="kidsTitle">Children to wrap for</h2>
+          <p class="block-sub">One to twelve. No judgement, only stockings.</p>
+        </div>
+      </div>
+      <div class="stepper">
+        <button type="button" class="step-btn" id="kidsMinus" aria-label="One fewer child">−</button>
+        <div class="step-value">
+          <span class="num" id="kidsValue" aria-live="polite">2</span>
+          <span class="unit" id="kidsUnit">children</span>
+        </div>
+        <button type="button" class="step-btn" id="kidsPlus" aria-label="One more child">+</button>
+      </div>
+    </section>
+
+    <!-- 03 · naughtiness — coal on the left -->
+    <section class="block" aria-labelledby="naughtyTitle">
+      <div class="block-head">
+        <span class="step-label" aria-hidden="true">03</span>
+        <div>
+          <h2 class="block-title" id="naughtyTitle">Household naughtiness</h2>
+          <p class="block-sub">One dial for the whole house, not per child. The reindeer gossip.</p>
+        </div>
+      </div>
+      <div class="scale-ends">
+        <span class="left">Coal territory</span>
+        <span class="right">Angelic</span>
+      </div>
+      <input type="range" id="naughty" min="0" max="10" step="1" value="3"
+             aria-label="Household naughtiness: coal territory on the left, angelic on the right">
+      <div class="readout">
+        <span class="word" id="naughtyWord">Mostly good</span>
+        <span class="fig" id="naughtyFig">3 / 10</span>
+      </div>
+    </section>
+
+    <!-- 04 · presents -->
+    <section class="block" aria-labelledby="giftTitle">
+      <div class="block-head">
+        <span class="step-label" aria-hidden="true">04</span>
+        <div>
+          <h2 class="block-title" id="giftTitle">Presents per child</h2>
+          <p class="block-sub">How heavy is the wish list this year? Generous lists mean a heavier sleigh.</p>
+        </div>
+      </div>
+      <div class="segmented" role="radiogroup" aria-label="Presents per child">
+        <button type="button" class="seg" role="radio" aria-checked="false" data-gifts="0.7">Modest</button>
+        <button type="button" class="seg" role="radio" aria-checked="true"  data-gifts="1">Generous</button>
+        <button type="button" class="seg" role="radio" aria-checked="false" data-gifts="1.4">Extravagant</button>
+      </div>
+      <p class="field-note" id="giftNote">Generous is the reference list — a typical pile under a typical tree.</p>
+    </section>
+
+    <section class="block" aria-label="Check">
+      <button type="button" class="btn btn-primary btn-lg" id="checkBtn">Check my chimney</button>
+
+      <div class="privacy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="10.5" width="16" height="10.5" rx="2"></rect>
+          <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path>
+        </svg>
+        <p><strong>Your location is not stored or tracked.</strong> Nothing is saved, and there are no accounts, cookies or analytics. Your phone's position never leaves the browser. What you type in the address box is sent, as you type, to Photon (OpenStreetMap data, run by Komoot) purely to look up matching places and coordinates — nothing else is kept, and the suggestions stop the moment you leave the field. Map tiles likewise come from OpenStreetMap, so the tile provider sees roughly which area you were viewing. If they are blocked, the simple map works offline.</p>
+      </div>
+    </section>
+  </section>
+
+  <!-- ==================== RESULT ==================== -->
+  <section class="screen" id="screenResult" aria-labelledby="resultTitle" hidden>
+    <div class="result-head">
+      <h1 id="resultTitle">Santa's visit, weighed</h1>
+      <p>One chimney, one night, no sleigh-load of jargon.</p>
+    </div>
+
+    <div class="bars" id="barsCard">
+      <p class="eyebrow">Per visit</p>
+      <div class="bar-row">
+        <div class="bar-head">
+          <span class="bar-label"><span class="bar-dot before" aria-hidden="true"></span>Before</span>
+          <span class="bar-value" id="beforeValue">–</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill before" id="beforeBar"></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-head">
+          <span class="bar-label"><span class="bar-dot after" aria-hidden="true"></span>After</span>
+          <span class="bar-value" id="afterValue">–</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill after" id="afterBar"></div></div>
+      </div>
+    </div>
+
+    <div class="loc-bar">
+      <div class="loc-text">
+        <p class="eyebrow">Chimney</p>
+        <p class="loc-name" id="wherePin">your chimney</p>
+      </div>
+      <button type="button" class="btn-text" id="changeLocBtn">Full options</button>
+    </div>
+
+    <div class="quickloc">
+      <label class="field-label" for="addrInput2">Change address</label>
+      <div class="field-row">
+        <div class="input-wrap">
+          <input type="text" id="addrInput2" name="address2" inputmode="search" autocomplete="off"
+                 placeholder="Start typing an address"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false"
+                 aria-controls="addrResults2" aria-describedby="addrNote2">
+        </div>
+        <button type="button" class="btn-find btn-find-sm" id="addrBtn2">Find</button>
+      </div>
+      <ul class="results" id="addrResults2" role="listbox" aria-label="Address suggestions" hidden></ul>
+      <p class="field-note" id="addrNote2">Suggestions appear as you type. Recalculates on the spot; nothing is stored.</p>
+      <p class="quickloc-status" id="quickStatus" aria-live="polite"></p>
+    </div>
+
+    <div class="globe-card">
+      <p class="eyebrow">Route</p>
+      <canvas id="globeCanvas" role="img" aria-label="An illustrated globe with a dotted red route from the North Pole to your chimney"></canvas>
+      <p class="globe-cap">North Pole → <b id="wherePinCap">your chimney</b></p>
+      <dl class="meta">
+        <div class="meta-row"><dt>Distance from the North Pole</dt><dd id="metaDistance">–</dd></div>
+        <div class="meta-row"><dt>Reindeer on the sleigh</dt><dd id="metaReindeer">9</dd></div>
+      </dl>
+    </div>
+
+    <div class="verdict" id="verdict">
+      <svg class="v-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 6L9 17l-5-5"></path>
+      </svg>
+      <div>
+        <p class="v-title" id="verdictTitle">Certified coal-free</p>
+        <p class="v-note" id="verdictNote">On this reading, the sleigh leaves with presents and no coal.</p>
+      </div>
+    </div>
+
+    <p class="punchline">Naughtier household, fewer presents, smaller footprint. Please do not tell the children.</p>
+
+    <!-- sleigh manifest -->
+    <section class="panel" aria-labelledby="manifestTitle">
+      <p class="eyebrow" id="manifestTitle">The sleigh manifest</p>
+      <dl class="rows">
+        <div class="row"><dt>Presents on board for this house</dt><dd id="mGifts">–</dd></div>
+        <div class="row"><dt>Weight of the sack</dt><dd id="mSack">–</dd></div>
+        <div class="row"><dt>Mince pies required</dt><dd id="mPies">–</dd></div>
+        <div class="row"><dt>Cups of cocoa</dt><dd id="mCocoa">–</dd></div>
+        <div class="row"><dt>Time Santa spends inside</dt><dd id="mTime">–</dd></div>
+      </dl>
+    </section>
+
+    <!-- equivalents -->
+    <section class="panel" aria-labelledby="equivTitle">
+      <p class="eyebrow" id="equivTitle">That much CO₂e is about…</p>
+      <div class="equiv">
+        <div class="equiv-card"><span class="n" id="ePhone">–</span><span class="u">phone charges</span></div>
+        <div class="equiv-card"><span class="n" id="eCar">–</span><span class="u">km in a small car</span></div>
+        <div class="equiv-card"><span class="n" id="eTea">–</span><span class="u">kettles boiled</span></div>
+      </div>
+      <p class="equiv-note" id="equivNote">Rough conversions, rounded deliberately loosely. They describe this one visit.</p>
+    </section>
+
+    <!-- reindeer roster -->
+    <section class="panel" aria-labelledby="rosterTitle">
+      <p class="eyebrow" id="rosterTitle">Reindeer on duty</p>
+      <ul class="roster" id="roster"></ul>
+    </section>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="shareBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12"></path><path d="M8 7l4-4 4 4"></path>
+          <path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path>
+        </svg>
+        Share my result
+      </button>
+      <button type="button" class="btn btn-ghost" id="againBtn">Check another chimney</button>
+    </div>
+  </section>
+  </main>
+
+  <footer class="site-foot">Just for fun. Invented by Santa Marketing strategists.</footer>
+</div>
+
+<div class="modal" id="shareModal" hidden>
+  <div class="modal-backdrop" data-close="1"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <h2 id="shareTitle">Your card</h2>
+    <p class="sub">Made on your device. Nothing is uploaded.</p>
+    <img id="sharePreview" alt="A share card showing your chimney's before and after CO2e for Santa's visit">
+    <label class="optin" for="shareDetail">
+      <input type="checkbox" id="shareDetail">
+      <span class="optin-copy">
+        <span class="optin-t">Include the exact place</span>
+        <span class="optin-s">Off, the card shows only the country. On, it names the place.</span>
+      </span>
+    </label>
+    <div class="modal-actions">
+      <a class="btn btn-primary" id="saveBtn" download="chimney-check.png" href="#">Save image</a>
+      <button type="button" class="btn btn-ghost" id="shareSheetBtn" hidden>Share from this phone</button>
+      <button type="button" class="btn btn-ghost" id="closeShare" data-close="1">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="liveRegion" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================================
+     ALL THE NUMBERS LIVE HERE — change them in one place
+     ========================================================================= */
+  var CONFIG = {
+    /* Reference footprint of one visit: 2.5 children, naughtiness 0,
+       at the reference distance below. */
+    reindeer: 9,
+    methaneGramsPerReindeer: 7.78,
+    methaneGwp: 27,                     /* g CH₄ -> g CO₂e */
+
+    /* Presents scale with children, and shrink with naughtiness */
+    referenceChildren: 2.5,
+    naughtinessPresentReduction: 0.07,  /* each naughtiness point removes 7% of presents */
+
+    /* The four improvements from the story, multiplied together */
+    improvements: {
+      traceMineral: 0.8,
+      phytogenicFeedAdditive: 0.55,
+      lichenRation: 0.67,
+      lighterWishLists: 0.9
+    },
+
+    /* Distance from the North Pole.
+       45% of the footprint is flying, 55% stays put (presents, landings, cocoa).
+       At exactly referenceDistanceKm the multiplier is 1.0, so the reference
+       footprint is untouched; nearer the pole costs less, further costs more. */
+    earthRadiusKm: 6371,
+    referenceDistanceKm: 5000,
+    flightShare: 0.45,
+
+    childrenMin: 1,
+    childrenMax: 12,
+    childrenDefault: 2,
+    naughtinessDefault: 3,
+    naughtinessMax: 10,
+
+    /* Presents per child. "Generous" is the reference (factor 1.0), so the
+       published test cases are unchanged. The others scale the wish-list load. */
+    giftTiers: { modest: 0.7, generous: 1, extravagant: 1.4 },
+    giftsDefault: 1,
+
+    /* Playful manifest constants — flavour, not science. */
+    giftsPerChild: 6,          /* average presents in one child's pile */
+    giftWeightKg: 0.9,         /* average wrapped present */
+    pieGrams: 60,              /* one mince pie */
+    cocoaMl: 200,              /* one cup of cocoa */
+    secondsPerChild: 38,       /* time to fill one stocking */
+
+    /* Rough "that much CO2e is about..." conversions. Every derivation is
+       written out in README.md so each factor is traceable to a published
+       figure rather than invented. */
+    kgPerPhoneCharge: 0.0024,  /* 10 Wh battery at ~80% charger efficiency
+                                  = 12.5 Wh from the wall x 0.193 kg CO2e/kWh */
+    kgPerCarKm: 0.17,          /* average UK petrol car, per km */
+    kgPerKettle: 0.028         /* 1.7 L kettle, ~0.145 kWh x 0.193 kg CO2e/kWh */
+  };
+
+  /* ---- derived, never typed twice ---- */
+  CONFIG.referenceKg = CONFIG.reindeer * CONFIG.methaneGramsPerReindeer * CONFIG.methaneGwp / 1000;
+  CONFIG.afterMultiplier =
+      CONFIG.improvements.traceMineral *
+      CONFIG.improvements.phytogenicFeedAdditive *
+      CONFIG.improvements.lichenRation *
+      CONFIG.improvements.lighterWishLists;
+
+  /* ---- the maths ---- */
+  function distanceFromNorthPoleKm(lat) {
+    /* The pole is at 90°N, so the great-circle distance is just the colatitude. */
+    var colatitude = (90 - lat) * Math.PI / 180;
+    return CONFIG.earthRadiusKm * colatitude;
+  }
+
+  function distanceFactor(km) {
+    var ratio = km / CONFIG.referenceDistanceKm;
+    return (1 - CONFIG.flightShare) + CONFIG.flightShare * ratio;
+  }
+
+  function presentsFactor(children, naughtiness, gifts) {
+    var g = gifts === undefined || gifts === null ? CONFIG.giftsDefault : gifts;
+    return (children / CONFIG.referenceChildren) *
+           (1 - CONFIG.naughtinessPresentReduction * naughtiness) * g;
+  }
+
+  function computeVisit(children, naughtiness, distanceKm, gifts) {
+    var d = distanceKm === undefined || distanceKm === null ? CONFIG.referenceDistanceKm : distanceKm;
+    var g = gifts === undefined || gifts === null ? CONFIG.giftsDefault : gifts;
+    var before = CONFIG.referenceKg * presentsFactor(children, naughtiness, g) * distanceFactor(d);
+    return {
+      before: before,
+      after: before * CONFIG.afterMultiplier,
+      distanceKm: d,
+      gifts: g,
+      children: children,
+      naughtiness: naughtiness
+    };
+  }
+
+  /* ---- the playful extras: manifest, equivalents, verdict ---- */
+  function buildManifest(res) {
+    var gifts = Math.max(1, Math.round(res.children * CONFIG.giftsPerChild * res.gifts));
+    var sackKg = gifts * CONFIG.giftWeightKg;
+    var pies = 1 + Math.floor(res.children / 3);          /* one for Santa, one per three children */
+    var cocoa = 1 + Math.floor(res.children / 4);
+    var seconds = Math.max(20, Math.round(res.children * CONFIG.secondsPerChild + 25));
+
+    var timeText = seconds < 60
+      ? seconds + ' seconds'
+      : Math.floor(seconds / 60) + ' min ' + (seconds % 60) + ' s';
+
+    return {
+      gifts: gifts,
+      sackKg: sackKg,
+      pies: pies,
+      cocoa: cocoa,
+      seconds: seconds,
+      timeText: timeText
+    };
+  }
+
+  function buildEquivalents(beforeKg) {
+    return {
+      charges: Math.max(1, Math.round(beforeKg / CONFIG.kgPerPhoneCharge)),
+      carKm: Math.max(1, Math.round(beforeKg / CONFIG.kgPerCarKm)),
+      kettles: Math.max(1, Math.round(beforeKg / CONFIG.kgPerKettle))
+    };
+  }
+
+  var VERDICTS = [
+    { max: 2,  title: 'Certified coal-free', warn: false,
+      note: 'On this reading, the sleigh leaves with presents and no coal whatsoever.' },
+    { max: 5,  title: 'Firmly on the nice list', warn: false,
+      note: 'A respectable showing. The reindeer speak well of this household.' },
+    { max: 8,  title: 'On the bubble', warn: true,
+      note: 'Too close to call. Santa has been seen checking the list twice.' },
+    { max: 10, title: 'Coal adjacent', warn: true,
+      note: 'The coal has been loaded. It may yet be left on the roof.' }
+  ];
+
+  function verdictFor(naughtiness) {
+    for (var i = 0; i < VERDICTS.length; i++) {
+      if (naughtiness <= VERDICTS[i].max) return VERDICTS[i];
+    }
+    return VERDICTS[VERDICTS.length - 1];
+  }
+
+  var ROSTER = [
+    ['Dasher', 'runs on pure adrenaline'],
+    ['Dancer', 'takes the corners sideways'],
+    ['Prancer', 'insists on a warm-up'],
+    ['Vixen', 'the only one who reads the map'],
+    ['Comet', 'leaves a trail, allegedly'],
+    ['Cupid', 'pairs off at every stop'],
+    ['Donner', 'thunders, then apologises'],
+    ['Blitzen', 'does the lights'],
+    ['Rudolph', 'the famous one, and he knows it']
+  ];
+
+  function kg(n) { return (Math.round(n * 100) / 100).toFixed(2); }
+  function kmText(km) {
+    return Math.round(km).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' km';
+  }
+
+  /* ---- self-check: cases are stated at the reference distance (5,000 km) ---- */
+  (function selfCheck() {
+    var cases = [
+      { children: 2,   naughtiness: 3,  distanceKm: 5000,  before: 1.19, after: 0.32 },
+      { children: 2.5, naughtiness: 0,  distanceKm: 5000,  before: 1.89, after: 0.50 },
+      { children: 4,   naughtiness: 10, distanceKm: 5000,  before: 0.91, after: 0.24 },
+      { children: 1,   naughtiness: 0,  distanceKm: 5000,  before: 0.76, after: 0.20 },
+      { children: 2,   naughtiness: 3,  distanceKm: 2000,  before: 0.87, after: 0.23 },
+      { children: 2,   naughtiness: 3,  distanceKm: 10000, before: 1.73, after: 0.46 }
+    ];
+    var rows = cases.map(function (c) {
+      var r = computeVisit(c.children, c.naughtiness, c.distanceKm);
+      var b = Number(kg(r.before)), a = Number(kg(r.after));
+      return {
+        children: c.children, naughtiness: c.naughtiness, km: c.distanceKm,
+        before: b, expectBefore: c.before,
+        after: a, expectAfter: c.after,
+        pass: b === c.before && a === c.after
+      };
+    });
+    var ok = rows.every(function (r) { return r.pass; });
+    if (typeof console !== 'undefined') {
+      if (console.table) console.table(rows);
+      console.log('Chimney Check self-check: ' + (ok ? 'all ' + rows.length + ' cases pass' : 'MISMATCH — check CONFIG'));
+    }
+  })();
+
+  /* =========================================================================
+     STATE — in memory only, nothing persisted
+     ========================================================================= */
+  var state = {
+    lat: null, lon: null, placeName: null, distanceKm: null,
+    children: CONFIG.childrenDefault,
+    naughtiness: CONFIG.naughtinessDefault,
+    gifts: CONFIG.giftsDefault,
+    result: null, view: null,
+    shareDetail: false      /* share card shows country only unless opted in */
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var DEG = Math.PI / 180;
+
+  /* the two type-ahead address fields, created in init() */
+  var addrField = null, quickField = null;
+
+  function coordsText(lat, lon) {
+    var ns = Math.abs(lat).toFixed(1) + '°' + (lat >= 0 ? 'N' : 'S');
+    var ew = Math.abs(lon).toFixed(1) + '°' + (lon >= 0 ? 'E' : 'W');
+    return ns + ', ' + ew;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* =========================================================================
+     MAP — Leaflet + OpenStreetMap tiles, with an offline drawn fallback
+     ========================================================================= */
+  var map = {
+    leaflet: null, marker: null, fallbackActive: false,
+    tileErrors: 0, tileLoaded: 0, fbPin: null
+  };
+
+  var LATMAX_FB = 64;
+  function mercY(lat) { return Math.log(Math.tan(Math.PI / 4 + lat * DEG / 2)); }
+  var FB_MYMAX = mercY(LATMAX_FB);
+
+  function fbProject(lon, lat) {
+    var c = Math.max(-LATMAX_FB, Math.min(LATMAX_FB, lat));
+    return [lon + 180, 112 - (mercY(c) / FB_MYMAX) * 107];
+  }
+
+  /* =========================================================================
+     WORLD OUTLINES — Natural Earth 1:110m admin-0 countries, via world-atlas
+     TopoJSON (public domain). Decoded at runtime into plain lat/lon rings so
+     the canvas globe and the SVG fallback map share one source of truth.
+     ========================================================================= */
+  var world = {
+    polys: null,        /* [{name, rings:[[[lon,lat],...],...]}] */
+    ready: false,
+    failed: false,
+    waiters: []
+  };
+
+  var WORLD_SOURCES = [
+    'data/countries-110m.topo.json',
+    'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json'
+  ];
+
+  /* TopoJSON stores arcs as integer deltas; quantisation turns them back into
+     degrees. Ring assembly stitches arcs, reversing the ones referenced
+     negatively (~i). */
+  function decodeTopology(topo) {
+    var tr = topo.transform;
+    var arcs = topo.arcs.map(function (arc) {
+      var x = 0, y = 0, out = new Array(arc.length);
+      for (var i = 0; i < arc.length; i++) {
+        if (tr) {
+          x += arc[i][0]; y += arc[i][1];
+          out[i] = [x * tr.scale[0] + tr.translate[0], y * tr.scale[1] + tr.translate[1]];
+        } else {
+          out[i] = [arc[i][0], arc[i][1]];
+        }
+      }
+      return out;
+    });
+
+    function ring(idxs) {
+      var pts = [];
+      for (var i = 0; i < idxs.length; i++) {
+        var idx = idxs[i];
+        /* a negative index means "this arc, traversed backwards" */
+        var a = idx < 0 ? arcs[~idx].slice().reverse() : arcs[idx];
+        var start = pts.length ? 1 : 0;   /* shared endpoint already present */
+        for (var k = start; k < a.length; k++) pts.push(a[k]);
+      }
+      return pts;
+    }
+
+    var polys = [];
+    var geoms = (topo.objects.countries && topo.objects.countries.geometries) || [];
+    for (var g = 0; g < geoms.length; g++) {
+      var gm = geoms[g];
+      var name = (gm.properties && gm.properties.name) || null;
+      if (gm.type === 'Polygon') {
+        polys.push({ name: name, rings: gm.arcs.map(ring) });
+      } else if (gm.type === 'MultiPolygon') {
+        for (var p = 0; p < gm.arcs.length; p++) {
+          polys.push({ name: name, rings: gm.arcs[p].map(ring) });
+        }
+      }
+    }
+    return polys;
+  }
+
+  function finishWorld(polys) {
+    world.polys = polys;
+    world.ready = true;
+    var w = world.waiters; world.waiters = [];
+    for (var i = 0; i < w.length; i++) { try { w[i](); } catch (e) {} }
+  }
+  function failWorld() {
+    world.failed = true;
+    var w = world.waiters; world.waiters = [];
+    for (var i = 0; i < w.length; i++) { try { w[i](); } catch (e) {} }
+  }
+
+  /* Try each source in turn; the first that parses wins. */
+  function loadWorld(cb) {
+    if (world.ready || world.failed) { if (cb) cb(); return; }
+    if (cb) world.waiters.push(cb);
+
+    var idx = 0;
+    (function attempt() {
+      if (idx >= WORLD_SOURCES.length) { failWorld(); return; }
+      var url = WORLD_SOURCES[idx++];
+      fetch(url).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (topo) {
+        var polys = decodeTopology(topo);
+        if (!polys.length) throw new Error('empty');
+        finishWorld(polys);
+      }).catch(function () {
+        attempt();
+      });
+    })();
+  }
+
+  /* --- offline point-in-country, so the share card can name a country without
+         sending the coordinate anywhere --- */
+  function pointInRing(lon, lat, ring) {
+    var inside = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var xi = ring[i][0], yi = ring[i][1];
+      var xj = ring[j][0], yj = ring[j][1];
+      if (((yi > lat) !== (yj > lat)) &&
+          (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  function countryAt(lat, lon) {
+    if (!world.polys) return null;
+    for (var i = 0; i < world.polys.length; i++) {
+      var poly = world.polys[i];
+      if (!poly.name) continue;
+      var rings = poly.rings;
+      if (!rings.length) continue;
+      if (!pointInRing(lon, lat, rings[0])) continue;
+      var inHole = false;
+      for (var r = 1; r < rings.length; r++) {
+        if (pointInRing(lon, lat, rings[r])) { inHole = true; break; }
+      }
+      if (!inHole) return poly.name;
+    }
+    return null;
+  }
+
+
+  /* Build the SVG fallback map. Country outlines are drawn from world.polys;
+     if those have not arrived yet the map still renders (grid, pin, prompt)
+     and the land group is filled in as soon as the data lands. */
+  function fallbackLandPaths() {
+    if (!world.polys) return '';
+    var out = [];
+    for (var i = 0; i < world.polys.length; i++) {
+      var rings = world.polys[i].rings, d = '';
+      for (var r = 0; r < rings.length; r++) {
+        var pts = rings[r];
+        for (var k = 0; k < pts.length; k++) {
+          var xy = fbProject(pts[k][0], pts[k][1]);
+          d += (k ? 'L' : 'M') + xy[0].toFixed(1) + ' ' + xy[1].toFixed(1);
+        }
+        d += 'Z';
+      }
+      if (d) out.push('<path d="' + d + '"/>');
+    }
+    return out.join('');
+  }
+
+  function paintFallbackLand() {
+    var g = $('fbLand');
+    if (g) g.innerHTML = fallbackLandPaths();
+  }
+
+  function buildFallbackMap() {
+    var svg = $('fallbackMap');
+    var parts = ['<rect x="0" y="0" width="360" height="224" fill="#E7E0CB"/>'];
+    var g = [], p;
+    for (var lon = -180; lon <= 180; lon += 30) {
+      p = fbProject(lon, 0);
+      g.push('<line x1="' + p[0] + '" y1="0" x2="' + p[0] + '" y2="224"/>');
+    }
+    for (var lat = -60; lat <= 60; lat += 30) {
+      p = fbProject(180, lat);
+      g.push('<line x1="0" y1="' + p[1] + '" x2="360" y2="' + p[1] + '"/>');
+    }
+    parts.push('<g stroke="#16301F" stroke-opacity=".09" stroke-width="1">' + g.join('') + '</g>');
+
+    /* real country outlines, public-domain Natural Earth data */
+    parts.push('<g id="fbLand" fill="#B9D2C0" stroke="#93BAA6" stroke-width="0.55" ' +
+      'stroke-linejoin="round" fill-rule="nonzero">' + fallbackLandPaths() + '</g>');
+
+    var eq = fbProject(180, 0);
+    parts.push('<line x1="0" y1="' + eq[1] + '" x2="360" y2="' + eq[1] + '" stroke="#1F6B43" stroke-opacity=".18" stroke-width="1" stroke-dasharray="4 5"/>');
+    parts.push('<g id="fbPin" style="display:none">' +
+      '<path d="M0 0 C-4.2 -5.4 -7.4 -8.2 -7.4 -12 A7.4 7.4 0 1 1 7.4 -12 C7.4 -8.2 4.2 -5.4 0 0 Z" fill="#1F6B43" stroke="#FFFDF8" stroke-width="1.6"/>' +
+      '<circle cx="0" cy="-12" r="2.4" fill="#FFFDF8"/></g>');
+    parts.push('<text x="180" y="214" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" letter-spacing="1.2" fill="#6B7A70">TAP TO PLACE YOUR CHIMNEY</text>');
+
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.innerHTML = parts.join('');
+    map.fbPin = svg.querySelector('#fbPin');
+
+    if (!svg.dataset.bound) {
+      svg.dataset.bound = '1';
+      svg.addEventListener('click', function (ev) {
+        var pt = svg.createSVGPoint();
+        pt.x = ev.clientX; pt.y = ev.clientY;
+        var m = svg.getScreenCTM();
+        if (!m) return;
+        var v = pt.matrixTransform(m.inverse());
+        var x = Math.max(0, Math.min(360, v.x));
+        var y = Math.max(0, Math.min(224, v.y));
+        var lon = x - 180;
+        var my = FB_MYMAX * (1 - 2 * y / 224);
+        var lat = Math.asin(Math.tanh(my)) / DEG;
+        setLocation(Math.max(-85, Math.min(85, lat)), lon, 'map', null, false);
+      });
+    }
+  }
+
+  function positionFallbackPin(lat, lon) {
+    if (!map.fbPin) return;
+    var xy = fbProject(lon, lat);
+    map.fbPin.setAttribute('transform', 'translate(' + xy[0].toFixed(1) + ' ' + xy[1].toFixed(1) + ')');
+    map.fbPin.style.display = '';
+  }
+
+  function showFallbackMap(reason) {
+    if (map.fallbackActive) return;
+    map.fallbackActive = true;
+    $('fallbackMap').style.display = 'block';
+    $('mapCredit').hidden = true;
+    if (map.leaflet) {
+      try { map.leaflet.remove(); } catch (e) {}
+      map.leaflet = null; map.marker = null;
+    }
+    $('leafletMap').style.display = 'none';
+    if (reason && state.lat === null) setStatus(reason, 'warn');
+    if (state.lat !== null) positionFallbackPin(state.lat, state.lon);
+  }
+
+  function initMap() {
+    if (typeof L === 'undefined') {
+      showFallbackMap('Map service unavailable — tap the simple map instead.');
+      return;
+    }
+    try {
+      map.leaflet = L.map('leafletMap', {
+        zoomControl: true, attributionControl: true, worldCopyJump: true,
+        minZoom: 2, maxZoom: 16, scrollWheelZoom: false
+      }).setView([32, 6], 2);
+
+      var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 16,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+      }).addTo(map.leaflet);
+
+      tiles.on('tileload', function () { map.tileLoaded++; });
+      tiles.on('tileerror', function () {
+        map.tileErrors++;
+        if (map.tileErrors >= 5 && map.tileLoaded === 0) {
+          showFallbackMap('Map tiles are blocked here — tap the simple map instead.');
+        }
+      });
+
+      map.leaflet.on('click', function (ev) {
+        setLocation(ev.latlng.lat, ev.latlng.lng, 'map', null, false);
+      });
+
+      $('mapCredit').hidden = false;
+      $('fallbackMap').style.display = 'none';
+      setTimeout(function () { if (map.leaflet) map.leaflet.invalidateSize(); }, 120);
+    } catch (e) {
+      showFallbackMap('Map unavailable — tap the simple map instead.');
+    }
+  }
+
+  function setStatus(html, mode) {
+    var el = $('locStatus');
+    el.classList.remove('warn', 'ok');
+    if (mode) el.classList.add(mode);
+    el.innerHTML = html;
+  }
+
+  function setQuickStatus(html, mode) {
+    var el = $('quickStatus');
+    if (!el) return;
+    el.classList.remove('warn', 'ok');
+    if (mode) el.classList.add(mode);
+    el.innerHTML = html;
+  }
+
+  /* Apply a new chimney from the compact editor: recompute in place. */
+  function applyQuickLocation(lat, lon, name, sub) {
+    setLocation(lat, lon, 'address', name, true);
+    $('addrInput').value = name;
+    $('addrInput2').value = name;
+    setQuickStatus('Chimney moved to ' + escapeHtml(name) + '. Filling in the new figures…', 'ok');
+    showResult();
+    setQuickStatus('Moved to ' + escapeHtml(name) + ' — ' + kmText(state.distanceKm) +
+      ' from the North Pole.', 'ok');
+    say('Chimney moved to ' + name + '.');
+  }
+
+  function setLocation(lat, lon, source, placeName, centre) {
+    state.lat = lat;
+    state.lon = lon;
+    state.placeName = placeName || null;
+    state.distanceKm = distanceFromNorthPoleKm(lat);
+
+    if (map.leaflet) {
+      if (!map.marker) {
+        map.marker = L.circleMarker([lat, lon], {
+          radius: 7, color: '#FFFDF8', weight: 2, fillColor: '#1F6B43', fillOpacity: 1
+        }).addTo(map.leaflet);
+      } else {
+        map.marker.setLatLng([lat, lon]);
+      }
+      if (centre) map.leaflet.setView([lat, lon], 6);
+    }
+    if (map.fallbackActive) positionFallbackPin(lat, lon);
+
+    var label = placeName ? placeName : coordsText(lat, lon);
+    var tail = source === 'gps' ? ' — tap the map to nudge it.' : '. Tap the map to nudge it.';
+    setStatus('Chimney set: <span class="loc-coords">' + escapeHtml(label) + '</span>' + tail +
+      '<br><span class="loc-dist">' + kmText(state.distanceKm) + ' from the North Pole</span>', 'ok');
+  }
+
+  function locate() {
+    if (!navigator.geolocation) {
+      setStatus('This browser won\'t share a location. Tap the map instead.', 'warn');
+      return;
+    }
+    setStatus('Asking your phone…');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      setLocation(pos.coords.latitude, pos.coords.longitude, 'gps', null, true);
+    }, function (err) {
+      setStatus((err && err.code === 1)
+        ? 'No location shared — no problem. Tap the map instead.'
+        : 'Couldn\'t get a fix. Tap the map instead.', 'warn');
+    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+  }
+
+  /* =========================================================================
+     ADDRESS SEARCH — Photon (OpenStreetMap data, Komoot), type-ahead enabled
+     Suggestions appear while typing: each pause of DEBOUNCE_MS starts one
+     request, and every new keystroke aborts the one in flight. Photon permits
+     client-side autocomplete; Nominatim's policy forbids it, which is why the
+     lookup provider changed.
+     ========================================================================= */
+  var PHOTON_URL = 'https://photon.komoot.io/api/';
+  var DEBOUNCE_MS = 320;
+  var MIN_CHARS = 3;
+  var MAX_SUGGESTIONS = 5;
+
+  /* One controller per field. */
+  function createAddressField(opts) {
+    var input = $(opts.input), btn = $(opts.btn), ul = $(opts.results);
+    var report = opts.report || function () {};
+    var onPick = opts.onPick;
+
+    var field = {
+      input: input, btn: btn, ul: ul,
+      timer: null,       /* debounce */
+      ctrl: null,        /* in-flight abort controller */
+      seq: 0,            /* guards against out-of-order responses */
+      items: [],         /* current matches */
+      active: -1,        /* keyboard-highlighted index */
+      open: false
+    };
+
+    function setExpanded(v) {
+      field.open = v;
+      input.setAttribute('aria-expanded', v ? 'true' : 'false');
+      if (!v) input.removeAttribute('aria-activedescendant');
+    }
+
+    function close() {
+      ul.innerHTML = '';
+      ul.hidden = true;
+      field.items = [];
+      field.active = -1;
+      setExpanded(false);
+    }
+
+    function setActive(i) {
+      var lis = ul.querySelectorAll('[role="option"]');
+      if (!lis.length) return;
+      if (i < 0) i = lis.length - 1;
+      if (i >= lis.length) i = 0;
+      field.active = i;
+      Array.prototype.forEach.call(lis, function (li, n) {
+        li.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      });
+      var li = lis[i];
+      if (li && li.id) input.setAttribute('aria-activedescendant', li.id);
+      if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' });
+    }
+
+    function choose(i) {
+      var item = field.items[i];
+      if (!item) return;
+      var name = item.main;
+      close();
+      onPick(item.lat, item.lon, name, item.sub);
+    }
+
+    function showMessage(text) {
+      ul.innerHTML = '<li class="r-info" role="presentation">' + escapeHtml(text) + '</li>';
+      ul.hidden = false;
+      field.items = [];
+      field.active = -1;
+      setExpanded(false);
+    }
+
+    function render(list) {
+      ul.innerHTML = '';
+      field.items = list;
+      field.active = -1;
+
+      list.forEach(function (item, i) {
+        var li = document.createElement('li');
+        li.id = opts.input + '-opt-' + i;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', 'false');
+        li.innerHTML = '<span class="r-main">' + escapeHtml(item.main) + '</span>'
+          + (item.sub ? '<span class="r-sub">' + escapeHtml(item.sub) + '</span>' : '');
+        li.addEventListener('click', function () { choose(i); });
+        li.addEventListener('mouseenter', function () { setActive(i); });
+        ul.appendChild(li);
+      });
+
+      ul.hidden = list.length === 0;
+      setExpanded(list.length > 0);
+    }
+
+    function abortInFlight() {
+      if (field.ctrl) {
+        try { field.ctrl.abort(); } catch (e) {}
+        field.ctrl = null;
+      }
+    }
+
+    function query() {
+      var q = input.value.trim();
+      if (q.length < MIN_CHARS) {
+        close();
+        return;
+      }
+
+      abortInFlight();
+      var mySeq = ++field.seq;
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      field.ctrl = ctrl;
+
+      /* Only the live request may write to the DOM. */
+      var url = PHOTON_URL + '?q=' + encodeURIComponent(q)
+        + '&limit=' + MAX_SUGGESTIONS + '&lang=en';
+
+      fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { 'Accept': 'application/json' } })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          if (mySeq !== field.seq) return;        /* superseded */
+          var feats = (data && data.features) || [];
+          var out = [];
+          feats.forEach(function (f) {
+            var p = f.properties || {};
+            var c = f.geometry && f.geometry.coordinates;
+            if (!c || c.length < 2) return;
+            var lat = parseFloat(c[1]), lon = parseFloat(c[0]);
+            if (!isFinite(lat) || !isFinite(lon)) return;
+
+            var main = p.name || p.street || p.city || p.locality || '';
+            if (p.street && p.housenumber) main = p.street + ' ' + p.housenumber;
+            if (!main) return;
+
+            var bits = [];
+            if (p.postcode) bits.push(p.postcode);
+            if (p.city && p.city !== main) bits.push(p.city);
+            else if (p.locality && p.locality !== main) bits.push(p.locality);
+            if (p.state && p.state !== main) bits.push(p.state);
+            if (p.country) bits.push(p.country);
+
+            out.push({ lat: lat, lon: lon, main: main, sub: bits.join(', ') });
+          });
+
+          if (!out.length) {
+            showMessage('No match yet — keep typing, or tap the map.');
+            report('No match for that address yet. Keep typing, or use the map.', 'warn');
+            return;
+          }
+          render(out);
+          report('', '');
+        })
+        .catch(function (err) {
+          if (mySeq !== field.seq) return;
+          if (err && err.name === 'AbortError') return;   /* expected: superseded */
+          close();
+          report('Address lookup isn\'t available right now. Use your phone or tap the map.', 'warn');
+        });
+    }
+
+    /* ---- events — type-ahead: a pause in typing triggers one lookup ---- */
+    input.addEventListener('input', function () {
+      clearTimeout(field.timer);
+      var q = input.value.trim();
+      if (q.length < MIN_CHARS) { abortInFlight(); close(); return; }
+      field.timer = setTimeout(query, DEBOUNCE_MS);
+    });
+
+    input.addEventListener('keydown', function (e) {
+      var n = field.items.length;
+
+      if (e.key === 'ArrowDown') {
+        /* opening the list with the keyboard also searches, so the field is
+           usable without reaching for Find */
+        if (!field.open && input.value.trim().length >= MIN_CHARS) {
+          e.preventDefault(); clearTimeout(field.timer); query(); return;
+        }
+        if (n) { e.preventDefault(); setActive(field.active + 1); }
+      } else if (e.key === 'ArrowUp') {
+        if (n) { e.preventDefault(); setActive(field.active - 1); }
+      } else if (e.key === 'Enter') {
+        if (field.open && field.active >= 0) {
+          e.preventDefault();
+          choose(field.active);
+        } else if (n === 1) {
+          e.preventDefault();
+          choose(0);
+        } else {
+          e.preventDefault();
+          clearTimeout(field.timer);
+          query();
+        }
+      } else if (e.key === 'Escape') {
+        if (field.open) { e.preventDefault(); close(); }
+      }
+    });
+
+    input.addEventListener('blur', function () {
+      /* Delay so a click on an option still lands. Never close while focus has
+         simply moved to this field's own Find button, and never while a lookup
+         is still in flight — the results would flash and vanish. */
+      setTimeout(function () {
+        var a = document.activeElement;
+        if (a === input || a === btn) return;
+        if (field.ctrl) return;
+        close();
+      }, 160);
+    });
+
+    btn.addEventListener('click', function () {
+      clearTimeout(field.timer);
+      if (input.value.trim().length < MIN_CHARS) {
+        report('Type at least three characters of an address.', 'warn');
+        input.focus();
+        return;
+      }
+      query();
+    });
+
+    field.close = close;
+    field.query = query;
+    return field;
+  }
+
+  /* =========================================================================
+     GLOBE — orthographic canvas sphere, all vector
+     ========================================================================= */
+  function project(lon, lat, view) {
+    var l = (lon - view.rotLon) * DEG;
+    var p = lat * DEG;
+    var cosP = Math.cos(p);
+    var x = cosP * Math.sin(l);
+    var y = Math.sin(p);
+    var z = cosP * Math.cos(l);
+    var rp = view.rotLat * DEG, cp = Math.cos(rp), sp = Math.sin(rp);
+    return { x: x, y: y * cp - z * sp, z: y * sp + z * cp };
+  }
+
+  function meridian(ctx, lon, view, R, cx, cy) {
+    ctx.beginPath();
+    var pen = false;
+    for (var lat = -90; lat <= 90; lat += 4) {
+      var q = project(lon, lat, view);
+      if (q.z <= 0.005) { pen = false; continue; }
+      var X = cx + R * q.x, Y = cy - R * q.y;
+      if (!pen) { ctx.moveTo(X, Y); pen = true; } else ctx.lineTo(X, Y);
+    }
+    ctx.stroke();
+  }
+
+  function parallel(ctx, lat, view, R, cx, cy) {
+    ctx.beginPath();
+    var pen = false;
+    for (var lon = -180; lon <= 180; lon += 5) {
+      var q = project(lon, lat, view);
+      if (q.z <= 0.005) { pen = false; continue; }
+      var X = cx + R * q.x, Y = cy - R * q.y;
+      if (!pen) { ctx.moveTo(X, Y); pen = true; } else ctx.lineTo(X, Y);
+    }
+    ctx.stroke();
+  }
+
+  /* Draw the country outlines. Each polygon is {rings:[[[lon,lat],...],...]};
+     the first ring is the coastline, any further rings are holes (inland seas,
+     lakes) wound the opposite way, which the default nonzero fill rule respects.
+     A ring wholly behind the horizon is skipped — clamping it to the rim would
+     smear a country onto the edge of the globe. */
+  function drawLand(ctx, view, R, cx, cy, fill, stroke, lw) {
+    var polys = world.polys;
+    if (!polys) return;
+
+    for (var k = 0; k < polys.length; k++) {
+      var rings = polys[k].rings;
+      var anyVisible = false;
+      ctx.beginPath();
+
+      for (var r = 0; r < rings.length; r++) {
+        var pts = rings[r];
+        var visible = false;
+
+        for (var i = 0; i < pts.length; i++) {
+          var q = project(pts[i][0], pts[i][1], view);
+          var x, y;
+          if (q.z >= 0) {
+            visible = true;
+            x = cx + R * q.x; y = cy - R * q.y;
+          } else {
+            /* behind the globe: pin the vertex to the rim so the visible part
+               still closes against the horizon */
+            var m = Math.sqrt(q.x * q.x + q.y * q.y) || 1;
+            x = cx + R * q.x / m; y = cy - R * q.y / m;
+          }
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        if (visible) anyVisible = true;
+      }
+
+      if (!anyVisible) continue;
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    }
+  }
+
+  function routeSamples(view, pinLat, pinLon, n) {
+    var pts = [];
+    for (var i = 0; i <= n; i++) {
+      var lat = 90 + (pinLat - 90) * (i / n);
+      var q = project(pinLon, lat, view);
+      pts.push({ x: q.x, y: q.y, z: q.z });
+    }
+    return pts;
+  }
+
+  function visibleRuns(pts, cx, cy, R) {
+    var runs = [], cur = [];
+    for (var i = 0; i < pts.length; i++) {
+      var q = pts[i];
+      if (q.z > 0.01) cur.push({ x: cx + R * q.x, y: cy - R * q.y });
+      else if (cur.length) { runs.push(cur); cur = []; }
+    }
+    if (cur.length) runs.push(cur);
+    return runs;
+  }
+
+  function dashPieces(runs, dash, gap, progress) {
+    var total = 0, i, j;
+    for (i = 0; i < runs.length; i++) {
+      for (j = 1; j < runs[i].length; j++) {
+        total += Math.hypot(runs[i][j].x - runs[i][j - 1].x, runs[i][j].y - runs[i][j - 1].y);
+      }
+    }
+    var limit = total * Math.max(0, Math.min(1, progress));
+    var out = [], cur = null, on = true, remain = dash, d = 0, stop = false;
+
+    for (i = 0; i < runs.length && !stop; i++) {
+      var run = runs[i];
+      for (j = 1; j < run.length && !stop; j++) {
+        var ax = run[j - 1].x, ay = run[j - 1].y;
+        var bx = run[j].x, by = run[j].y;
+        var len = Math.hypot(bx - ax, by - ay);
+        if (len < 1e-4) continue;
+        var dx = (bx - ax) / len, dy = (by - ay) / len;
+        var t = 0;
+        while (t < len - 1e-4 && !stop) {
+          var room = Math.min(remain, len - t, limit - d);
+          if (room <= 1e-4) {
+            if (remain <= 1e-4) { on = !on; remain = on ? dash : gap; }
+            else stop = true;
+            continue;
+          }
+          var x0 = ax + dx * t, y0 = ay + dy * t;
+          var x1 = ax + dx * (t + room), y1 = ay + dy * (t + room);
+          if (on) {
+            if (!cur) cur = [[x0, y0]];
+            cur.push([x1, y1]);
+          }
+          t += room; d += room; remain -= room;
+          if (remain <= 1e-4) {
+            if (on && cur) { out.push(cur); cur = null; }
+            on = !on; remain = on ? dash : gap;
+          }
+        }
+      }
+      if (cur) { out.push(cur); cur = null; }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function strokePieces(ctx, pieces, width, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (var i = 0; i < pieces.length; i++) {
+      var p = pieces[i];
+      if (!p.length) continue;
+      ctx.moveTo(p[0][0], p[0][1]);
+      for (var j = 1; j < p.length; j++) ctx.lineTo(p[j][0], p[j][1]);
+    }
+    ctx.stroke();
+  }
+
+  function roundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawPin(ctx, x, y, s, u) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - 0.34 * s, y - 0.85 * s, x - 0.8 * s, y - 1.05 * s, x - 0.8 * s, y - 1.72 * s);
+    ctx.arc(x, y - 1.72 * s, 0.8 * s, Math.PI, Math.PI * 2, false);
+    ctx.bezierCurveTo(x + 0.8 * s, y - 1.05 * s, x + 0.34 * s, y - 0.85 * s, x, y);
+    ctx.closePath();
+    ctx.fillStyle = '#1F6B43';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.1, 1.7 * u);
+    ctx.strokeStyle = '#FFFDF8';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y - 1.72 * s, 0.28 * s, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFDF8';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function renderGlobe(ctx, o) {
+    var cx = o.cx, cy = o.cy, R = o.R;
+    var u = R / 140;
+    var view = { rotLon: o.rotLon, rotLat: o.rotLat };
+    var W = o.width;
+
+    /* flat equator-style ground plane instead of a soft cartoon shadow */
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + R * 1.02, R * 0.62, R * 0.055, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(22,48,31,0.07)';
+    ctx.fill();
+    ctx.restore();
+
+    /* ocean — flat, low-contrast */
+    var og = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    og.addColorStop(0, '#EFF4EC');
+    og.addColorStop(0.55, '#E2EBE2');
+    og.addColorStop(1, '#D2E0D5');
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = og;
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.lineWidth = Math.max(0.6, 0.9 * u);
+    ctx.strokeStyle = 'rgba(22,48,31,0.10)';
+    for (var lon = -180; lon < 180; lon += 30) meridian(ctx, lon, view, R, cx, cy);
+    for (var lat = -60; lat <= 60; lat += 30) parallel(ctx, lat, view, R, cx, cy);
+
+    drawLand(ctx, view, R, cx, cy, 'rgba(31,107,67,0.42)', 'rgba(22,48,31,0.13)', Math.max(0.7, 0.9 * u));
+
+    /* restrained specular highlight */
+    var hl = ctx.createRadialGradient(cx - R * 0.42, cy - R * 0.5, 0, cx - R * 0.42, cy - R * 0.5, R * 0.9);
+    hl.addColorStop(0, 'rgba(255,255,255,0.34)');
+    hl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hl;
+    ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+    ctx.restore();
+
+    /* route */
+    if (o.pinLat !== undefined && o.pinLat !== null) {
+      var runs = visibleRuns(routeSamples(view, o.pinLat, o.pinLon, 150), cx, cy, R);
+      var pieces = dashPieces(runs, 7.5 * u, 6 * u, o.route === undefined ? 1 : o.route);
+      strokePieces(ctx, pieces, 4.4 * u, 'rgba(255,253,248,0.9)');
+      strokePieces(ctx, pieces, 2.4 * u, '#B5342A');
+    }
+
+    /* rim */
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(22,48,31,0.16)';
+    ctx.lineWidth = Math.max(0.9, 1.3 * u);
+    ctx.stroke();
+
+    /* north pole marker */
+    var pole = project(0, 90, view);
+    if (pole.z > -0.02) {
+      var px = cx + R * pole.x, py = cy - R * pole.y;
+      var dot = Math.max(2.4, 3.6 * u);
+      ctx.beginPath();
+      ctx.arc(px, py, dot + Math.max(1, 1.2 * u), 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFDF8';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px, py, dot, 0, Math.PI * 2);
+      ctx.fillStyle = '#B5342A';
+      ctx.fill();
+
+      var fs = Math.max(8.5, Math.round(11 * u));
+      ctx.font = '600 ' + fs + 'px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      var tw = ctx.measureText('North Pole').width;
+      var lx = px + dot + 6 * u;
+      var ly = py + Math.max(0, 2.5 * u);
+      if (lx + tw + 10 * u > W - 2) { lx = px - dot - 6 * u; ctx.textAlign = 'right'; }
+      if (lx < 2) { lx = px + dot + 6 * u; ctx.textAlign = 'left'; }
+      var padX = 4 * u, padY = 2.6 * u;
+      var bx = ctx.textAlign === 'right' ? lx - tw - padX : lx - padX;
+      ctx.fillStyle = 'rgba(255,253,248,0.9)';
+      roundedRect(ctx, bx, ly - fs * 0.72 - padY, tw + padX * 2, fs * 1.44 + padY * 2, 2);
+      ctx.fill();
+      ctx.fillStyle = '#16301F';
+      ctx.fillText('North Pole', lx, ly);
+    }
+
+    /* pin */
+    if (o.pinLat !== undefined && o.pinLat !== null) {
+      var pq = project(o.pinLon, o.pinLat, view);
+      if (pq.z > 0) drawPin(ctx, cx + R * pq.x, cy - R * pq.y, R * 0.082, u);
+    }
+  }
+
+  var globe = { canvas: null, raf: null, geo: null };
+
+  function sizeGlobeCanvas() {
+    var canvas = globe.canvas;
+    var cssW = Math.max(220, Math.min(canvas.parentElement.clientWidth, 460));
+    return { w: cssW, h: Math.round(cssW * 0.84) };
+  }
+
+  function paintGlobeFrame(canvas, geo, size, rotLon, rotLat, route) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var pxW = Math.round(size.w * dpr), pxH = Math.round(size.h * dpr);
+    if (canvas.width !== pxW || canvas.height !== pxH) {
+      canvas.width = pxW; canvas.height = pxH;
+    }
+    canvas.style.width = '100%';
+    canvas.style.height = 'auto';
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size.w, size.h);
+    var R = Math.min(size.w, size.h) / 2 - 6;
+    renderGlobe(ctx, {
+      cx: size.w / 2, cy: size.h / 2 + size.h * 0.015, R: R,
+      rotLon: rotLon, rotLat: rotLat,
+      pinLat: geo.lat, pinLon: geo.lon, route: route,
+      width: size.w, height: size.h
+    });
+  }
+
+  function globeViewFor(lat, lon) {
+    return { rotLon: lon - 32, rotLat: Math.max(-32, Math.min(46, lat * 0.8)) };
+  }
+
+  function runGlobeAnimation() {
+    var canvas = globe.canvas = $('globeCanvas');
+    var geo = { lat: state.lat, lon: state.lon };
+    globe.geo = geo;
+    var size = sizeGlobeCanvas();
+    var target = globeViewFor(geo.lat, geo.lon);
+    state.view = target;
+
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      paintGlobeFrame(canvas, geo, size, target.rotLon, target.rotLat, 1);
+      return;
+    }
+
+    var DUR_ROT = 950, T_ROUTE = 400, DUR_ROUTE = 2050;
+    var startLon = target.rotLon - 62;
+    var t0 = 0;
+    function ease(t) { return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; }
+    function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+    function frame(now) {
+      if (!t0) t0 = now;
+      var t = now - t0;
+      var rotP = clamp01(t / DUR_ROT);
+      var rl = startLon + (target.rotLon - startLon) * ease(rotP);
+      var rp = target.rotLat * ease(Math.min(1, t / DUR_ROT * 1.1));
+      var routeP = clamp01((t - T_ROUTE) / DUR_ROUTE);
+      paintGlobeFrame(canvas, geo, size, rl, rp, ease(routeP));
+      if (t < T_ROUTE + DUR_ROUTE + 30) globe.raf = requestAnimationFrame(frame);
+      else {
+        globe.raf = null;
+        paintGlobeFrame(canvas, geo, size, target.rotLon, target.rotLat, 1);
+      }
+    }
+    if (globe.raf) cancelAnimationFrame(globe.raf);
+    globe.raf = requestAnimationFrame(frame);
+  }
+
+  function repaintGlobeStatic() {
+    if (!globe.canvas || !globe.geo) return;
+    var size = sizeGlobeCanvas();
+    var v = state.view || globeViewFor(globe.geo.lat, globe.geo.lon);
+    paintGlobeFrame(globe.canvas, globe.geo, size, v.rotLon, v.rotLat, 1);
+  }
+
+  /* =========================================================================
+     SHARE CARD
+     ========================================================================= */
+  function wrapText(ctx, text, maxWidth) {
+    var words = text.split(' ');
+    var lines = [], line = '';
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = words[i]; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  /* What the share card is allowed to say about where you live.
+     Default: country only. The exact place appears only if the person turns the
+     opt-in switch on. The coordinate itself is never drawn or printed. */
+  function sharePlaceLine() {
+    if (state.shareDetail && state.placeName) return state.placeName;
+    if (state.shareDetail) return coordsText(state.lat, state.lon);
+
+    var country = countryAt(state.lat, state.lon);
+    if (country) return country;
+    if (world.failed) return 'somewhere on Earth';
+    return '';   /* outlines still loading — say nothing rather than guess */
+  }
+
+  function buildShareCanvas() {
+    var W = 1080, H = 1350;
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var ctx = c.getContext('2d');
+    var res = state.result || computeVisit(state.children, state.naughtiness, state.distanceKm);
+    var view = state.view || globeViewFor(state.lat, state.lon);
+
+    ctx.fillStyle = '#F6F1E4';
+    ctx.fillRect(0, 0, W, H);
+
+    /* hairline frame */
+    ctx.strokeStyle = 'rgba(22,48,31,0.20)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(34, 34, W - 68, H - 68);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#16301F';
+    ctx.font = '600 58px Georgia, "Times New Roman", serif';
+    ctx.fillText('Chimney Check', W / 2, 132);
+
+    ctx.font = '23px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    ctx.fillStyle = '#55655A';
+    ctx.fillText("Santa's visit, weighed at my chimney", W / 2, 172);
+
+    ctx.strokeStyle = 'rgba(22,48,31,0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(132, 206); ctx.lineTo(W - 132, 206);
+    ctx.stroke();
+
+    var R = 232, cx = W / 2, cy = 470;
+    renderGlobe(ctx, {
+      cx: cx, cy: cy, R: R,
+      rotLon: view.rotLon, rotLat: view.rotLat,
+      pinLat: state.lat, pinLon: state.lon, route: 1, width: W
+    });
+
+    ctx.textAlign = 'center';
+    var where = sharePlaceLine();
+    if (where) {
+      ctx.fillStyle = '#16301F';
+      ctx.font = '600 25px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      ctx.fillText(where, W / 2, cy + R + 62);
+    }
+    ctx.fillStyle = '#84938A';
+    ctx.font = '20px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    ctx.fillText(kmText(res.distanceKm) + ' from the North Pole', W / 2, cy + (where ? R + 92 : R + 62));
+
+    var left = 132, right = W - 132, trackW = right - left;
+    var axis = Math.max(res.before, 0.0001);
+
+    ctx.strokeStyle = 'rgba(22,48,31,0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(left, 856); ctx.lineTo(right, 856);
+    ctx.stroke();
+
+    [
+      { label: 'BEFORE', value: res.before, fill: '#B5342A', y: 906 },
+      { label: 'AFTER', value: res.after, fill: '#1F6B43', y: 1010 }
+    ].forEach(function (row) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#55655A';
+      ctx.font = '700 21px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      ctx.fillText(row.label, left, row.y);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#16301F';
+      ctx.font = '650 33px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      ctx.fillText(kg(row.value) + ' kg CO₂e', right, row.y);
+
+      ctx.fillStyle = '#EAE4D5';
+      ctx.fillRect(left, row.y + 16, trackW, 16);
+
+      var w = Math.max(8, (row.value / axis) * trackW);
+      ctx.fillStyle = row.fill;
+      ctx.fillRect(left, row.y + 16, w, 16);
+    });
+
+    var punch = 'Naughtier household, fewer presents, smaller footprint. Please do not tell the children.';
+    ctx.textAlign = 'center';
+    ctx.font = 'italic 30px Georgia, "Times New Roman", serif';
+    ctx.fillStyle = '#16301F';
+    var lines = wrapText(ctx, punch, 780);
+    var startY = 1140;
+    lines.forEach(function (ln, i) { ctx.fillText(ln, W / 2, startY + i * 42); });
+
+    ctx.strokeStyle = 'rgba(22,48,31,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(132, 1252); ctx.lineTo(W - 132, 1252);
+    ctx.stroke();
+
+    ctx.font = '19px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    ctx.fillStyle = '#84938A';
+    ctx.fillText("Just for fun. Invented by Santa Marketing strategists.", W / 2, 1288);
+
+    return c;
+  }
+
+  var share = { blob: null, url: null };
+
+  /* Render the card to a blob and point the preview and save link at it. */
+  function renderSharePreview() {
+    var canvas = buildShareCanvas();
+
+    function finish(blob) {
+      if (!blob) return;
+      share.blob = blob;
+      if (share.url) URL.revokeObjectURL(share.url);
+      share.url = URL.createObjectURL(blob);
+      $('sharePreview').src = share.url;
+      $('saveBtn').href = share.url;
+
+      var file = new File([blob], 'chimney-check.png', { type: 'image/png' });
+      var canShareFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+      $('shareSheetBtn').hidden = !canShareFiles;
+    }
+
+    if (canvas.toBlob) canvas.toBlob(finish, 'image/png');
+    else {
+      var data = canvas.toDataURL('image/png');
+      $('sharePreview').src = data;
+      $('saveBtn').href = data;
+    }
+  }
+
+  /* Used by the opt-in switch: redraw in place so the preview always matches
+     exactly what would be saved. */
+  function repaintSharePreview() {
+    renderSharePreview();
+  }
+
+  function openShare() {
+    $('shareDetail').checked = state.shareDetail;
+    renderSharePreview();
+    $('shareModal').hidden = false;
+    document.body.classList.add('modal-open');
+    $('closeShare').focus();
+    say('Share card ready.');
+  }
+
+  function closeShare() {
+    $('shareModal').hidden = true;
+    document.body.classList.remove('modal-open');
+    if (state.result && !$('screenResult').hidden) $('shareBtn').focus();
+  }
+
+  async function shareNative() {
+    if (!share.blob) return;
+    try {
+      var file = new File([share.blob], 'chimney-check.png', { type: 'image/png' });
+      await navigator.share({
+        files: [file],
+        title: 'Chimney Check',
+        text: "Santa's visit, weighed — before and after. Please do not tell the children."
+      });
+    } catch (e) { /* cancelled */ }
+  }
+
+  /* =========================================================================
+     SCREENS
+     ========================================================================= */
+  function say(msg) {
+    var el = $('liveRegion');
+    if (el) el.textContent = msg;
+  }
+
+  function placeLabel() {
+    return state.placeName ? state.placeName : coordsText(state.lat, state.lon);
+  }
+
+  function showResult() {
+    var r = computeVisit(state.children, state.naughtiness, state.distanceKm, state.gifts);
+    state.result = r;
+
+    $('beforeValue').textContent = kg(r.before) + ' kg CO₂e';
+    $('afterValue').textContent = kg(r.after) + ' kg CO₂e';
+    $('wherePin').textContent = placeLabel();
+    $('addrInput2').value = state.placeName || '';
+    $('wherePinCap').textContent = placeLabel();
+    $('metaDistance').textContent = kmText(r.distanceKm);
+    $('metaReindeer').textContent = String(CONFIG.reindeer);
+
+    /* verdict */
+    var v = verdictFor(state.naughtiness);
+    var vBox = $('verdict');
+    vBox.classList.toggle('is-warn', v.warn);
+    $('verdictTitle').textContent = v.title;
+    $('verdictNote').textContent = v.note;
+
+    /* manifest */
+    var m = buildManifest(r);
+    $('mGifts').textContent = String(m.gifts);
+    $('mSack').textContent = m.sackKg.toFixed(1) + ' kg';
+    $('mPies').textContent = String(m.pies);
+    $('mCocoa').textContent = String(m.cocoa);
+    $('mTime').textContent = m.timeText;
+
+    /* equivalents — describes the visit, not the saving */
+    var eq = buildEquivalents(r.before);
+    $('ePhone').textContent = eq.charges.toLocaleString('en-GB');
+    $('eCar').textContent = eq.carKm.toLocaleString('en-GB');
+    $('eTea').textContent = eq.kettles.toLocaleString('en-GB');
+
+    /* reindeer roster */
+    var roster = $('roster');
+    roster.innerHTML = ROSTER.map(function (row) {
+      return '<li><span class="rn">' + row[0] + '</span><span class="rl">' + row[1] + '</span></li>';
+    }).join('');
+
+    $('beforeBar').style.width = '0%';
+    $('afterBar').style.width = '0%';
+
+    $('screenInput').hidden = true;
+    $('screenResult').hidden = false;
+    window.scrollTo(0, 0);
+
+    requestAnimationFrame(function () {
+      $('beforeBar').style.width = '100%';
+      $('afterBar').style.width = ((r.after / r.before) * 100).toFixed(2) + '%';
+    });
+
+    runGlobeAnimation();
+    say('Result: ' + kg(r.before) + ' kilograms before, ' + kg(r.after) + ' kilograms after. ' + v.title + '.');
+  }
+
+  function showInput(focusAddress) {
+    if (globe.raf) { cancelAnimationFrame(globe.raf); globe.raf = null; }
+    $('screenResult').hidden = true;
+    $('screenInput').hidden = false;
+    window.scrollTo(0, 0);
+    if (focusAddress) {
+      /* Prefill with the current place so the box is a starting point, not blank. */
+      if (state.placeName && !$('addrInput').value) {
+        $('addrInput').value = state.placeName;
+      }
+      $('mapCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(function () { $('addrInput').focus({ preventScroll: true }); $('addrInput').select(); }, 260);
+    } else {
+      $('checkBtn').focus();
+    }
+  }
+
+  function checkChimney() {
+    if (state.lat === null) {
+      setStatus('Pick a chimney first — search an address, use your phone, or tap the map.', 'warn');
+      $('mapCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(function () { $('addrInput').focus({ preventScroll: true }); }, 260);
+      return;
+    }
+    showResult();
+  }
+
+  /* =========================================================================
+     WIRING
+     ========================================================================= */
+  function setChildren(n) {
+    state.children = Math.max(CONFIG.childrenMin, Math.min(CONFIG.childrenMax, n));
+    $('kidsValue').textContent = String(state.children);
+    $('kidsUnit').textContent = state.children === 1 ? 'child' : 'children';
+    $('kidsMinus').disabled = state.children <= CONFIG.childrenMin;
+    $('kidsPlus').disabled = state.children >= CONFIG.childrenMax;
+  }
+
+  var NAUGHTY_LABELS = [
+    'An absolute angel', 'Practically angelic', 'Very well behaved', 'Mostly good',
+    'A bit cheeky', 'A bit of a rascal', 'Firmly on the list', 'Well into the red zone',
+    'Frankly legendary', 'One step from coal', 'Coal territory'
+  ];
+
+  /* The track is rendered right-to-left (see `direction:rtl` on the slider), so
+     the handle sits at value 0 on the RIGHT and 10 on the LEFT. That means the
+     slider's value IS the naughtiness — coal (10) is physically left, angelic
+     (0) is physically right — with no arithmetic in between. */
+  function setNaughtiness(v) {
+    v = Math.max(0, Math.min(CONFIG.naughtinessMax, v));
+    state.naughtiness = v;
+    var s = $('naughty');
+    s.value = String(v);
+    s.setAttribute('aria-valuenow', String(v));
+    s.setAttribute('aria-valuemin', '0');
+    s.setAttribute('aria-valuemax', String(CONFIG.naughtinessMax));
+    s.setAttribute('aria-valuetext', NAUGHTY_LABELS[v] + ', ' + v + ' of 10 naughty');
+    $('naughtyWord').textContent = NAUGHTY_LABELS[v];
+    $('naughtyFig').textContent = v + ' / 10';
+  }
+
+  var GIFT_NOTES = {
+    '0.7': 'Modest is the reference list scaled back — a leaner pile, a lighter sleigh.',
+    '1': 'Generous is the reference list — a typical pile under a typical tree.',
+    '1.4': 'Extravagant assumes a serious haul. The sleigh notices.'
+  };
+
+  function setGifts(v) {
+    state.gifts = v;
+    var segs = document.querySelectorAll('.segmented .seg');
+    Array.prototype.forEach.call(segs, function (seg) {
+      var on = Number(seg.getAttribute('data-gifts')) === v;
+      seg.setAttribute('aria-checked', on ? 'true' : 'false');
+      seg.setAttribute('tabindex', on ? '0' : '-1');
+    });
+    var note = GIFT_NOTES[String(v)];
+    if (note) $('giftNote').textContent = note;
+  }
+
+  function init() {
+    $('kidsMinus').addEventListener('click', function () { setChildren(state.children - 1); });
+    $('kidsPlus').addEventListener('click', function () { setChildren(state.children + 1); });
+    setChildren(CONFIG.childrenDefault);
+
+    var slider = $('naughty');
+    slider.addEventListener('input', function () {
+      setNaughtiness(Number(slider.value));
+    });
+    setNaughtiness(CONFIG.naughtinessDefault);
+
+    /* presents per child */
+    var segGroup = document.querySelector('.segmented');
+    var segs = segGroup ? segGroup.querySelectorAll('.seg') : [];
+    Array.prototype.forEach.call(segs, function (seg) {
+      seg.addEventListener('click', function () {
+        var v = Number(seg.getAttribute('data-gifts'));
+        setGifts(v);
+      });
+      seg.addEventListener('keydown', function (e) {
+        var keys = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'];
+        if (keys.indexOf(e.key) === -1) return;
+        e.preventDefault();
+        var i = Array.prototype.indexOf.call(segs, seg);
+        var step = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+        var next = segs[(i + step + segs.length) % segs.length];
+        if (next) { next.click(); next.focus(); }
+      });
+    });
+    setGifts(CONFIG.giftsDefault);
+
+    buildFallbackMap();
+    initMap();
+
+    /* Country outlines arrive asynchronously. When they land, fill in the
+       fallback map and repaint the globe if a result is already on screen. */
+    loadWorld(function () {
+      paintFallbackLand();
+      if (state.lat !== null && !$('screenResult').hidden) repaintGlobeStatic();
+    });
+
+    /* both address fields look up only on Find / Enter */
+    addrField = createAddressField({
+      input: 'addrInput', btn: 'addrBtn', results: 'addrResults',
+      report: setStatus,
+      onPick: function (lat, lon, name) {
+        setLocation(lat, lon, 'address', name, true);
+        $('addrInput').value = name;
+        say('Chimney set to ' + name + '.');
+      }
+    });
+
+    quickField = createAddressField({
+      input: 'addrInput2', btn: 'addrBtn2', results: 'addrResults2',
+      report: setQuickStatus,
+      onPick: function (lat, lon, name, sub) { applyQuickLocation(lat, lon, name, sub); }
+    });
+
+    $('geoBtn').addEventListener('click', locate);
+    $('simpleMapBtn').addEventListener('click', function () {
+      if (map.fallbackActive) {
+        setStatus('Already on the simple map — tap it to plant your chimney.');
+        return;
+      }
+      showFallbackMap('Simple map on — tap it to plant your chimney.');
+    });
+
+    $('checkBtn').addEventListener('click', checkChimney);
+    $('againBtn').addEventListener('click', function () { showInput(false); });
+    $('changeLocBtn').addEventListener('click', function () { showInput(true); });
+    $('shareBtn').addEventListener('click', openShare);
+    $('shareSheetBtn').addEventListener('click', shareNative);
+    $('closeShare').addEventListener('click', closeShare);
+    $('shareDetail').addEventListener('change', function () {
+      state.shareDetail = this.checked;
+      repaintSharePreview();
+    });
+
+    var modal = $('shareModal');
+    modal.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t && t.getAttribute && t.getAttribute('data-close')) closeShare();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !modal.hidden) closeShare();
+    });
+
+    /* optional shortcut for demos: index.html#demo */
+    if (location.hash === '#demo') {
+      setLocation(52.37, 4.89, 'address', 'Amsterdam', true);
+      setChildren(2);
+      setNaughtiness(3);
+      showResult();
+    }
+
+    var rt = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () {
+        if ($('screenResult').hidden) return;
+        repaintGlobeStatic();
+      }, 150);
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
